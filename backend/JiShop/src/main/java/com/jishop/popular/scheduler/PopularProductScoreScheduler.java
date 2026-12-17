@@ -30,7 +30,8 @@ public class PopularProductScoreScheduler {
     }
 
     /**
-     * 현재 시간대 인기 검색어 결과를 계산하고, 이전 시간대 gap 키를 현재 시간대 메인 키에 병합한다.
+     * 이전 시간대 gap 키를 현재 시간대 메인 키에 먼저 병합한 뒤 계산한다.
+     * H시 결과는 (H-1)시 56분 ~ H시 55분 검색을 집계한다.
      *
      * @param now   스케줄러 실행 시각
      */
@@ -39,17 +40,17 @@ public class PopularProductScoreScheduler {
         String mainKey = PopularRedisKeys.main(currentHour);
         String previousHourGapKey = PopularRedisKeys.gap(PopularRedisKeys.hour(now.minusHours(1)));
 
-        // 계산 서비스에는 접두어 없이 시간 문자열만 넘긴다
-        popularCalculationService.calculateAndCacheResult(currentHour);
-
         // 이전 시간대 gapKey에 저장된 데이터가 있으면 현재 시간대 키와 병합
-        // gapKey에 저장된 데이터를 다음 시간대 계산에 반영시킴
+        // 계산보다 먼저 병합해야 gapKey의 검색어가 현재 시간대 계산에 반영된다
         Long gapCount = redisTemplate.opsForZSet().size(previousHourGapKey);
 
         if (gapCount != null && gapCount > 0) {
             redisTemplate.opsForZSet().unionAndStore(mainKey, previousHourGapKey, mainKey);
             redisTemplate.delete(previousHourGapKey);
         }
+
+        // 계산 서비스에는 접두어 없이 시간 문자열만 넘긴다
+        popularCalculationService.calculateAndCacheResult(currentHour);
         log.info("상품 계산 및 캐시 저장 완료 : {}", mainKey);
     }
 }
