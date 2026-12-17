@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -40,6 +41,9 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
      */
     @Override
     public PopularKeywordResponse calculateAndCacheResult(String key) {
+        // 계산 시간은 조회 락 대기 시간(PopularServiceImpl.lockWaitTime)을 정하는 근거로 쓴다
+        long startedAt = System.nanoTime();
+
         //  Redis에서 시간대 key로 인기 검색어 상위 10개 가져오기
         String redisKey = PopularRedisKeys.main(key);
         Set<ZSetOperations.TypedTuple<Object>> popularKewords = redisTemplate.opsForZSet()
@@ -76,6 +80,8 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
         } catch(JsonProcessingException e) {
             log.error("인기 검색어 결과 JSON 직렬화 실패", e);
         }
+        log.info("인기 검색어 계산 완료 : {}, 검색어 {}개, {}ms",
+                key, keywords.size(), Duration.ofNanos(System.nanoTime() - startedAt).toMillis());
         return response;
     }
 
