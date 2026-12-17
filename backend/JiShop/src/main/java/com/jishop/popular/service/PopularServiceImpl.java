@@ -67,7 +67,7 @@ public class PopularServiceImpl implements PopularService {
             }
         }
         // 캐시 미스 시 수행
-            // 캐스 스톰 문제 발생 가능성
+            // 캐스 스탬피드 문제 발생 가능성
             // 락 메커니즘 구현이 필요
         PopularKeywordResponse calculatedResponse = popularCalculationService.calculateAndCacheResult(previousHourKey);
         return limitKeywords(calculatedResponse, limit);
