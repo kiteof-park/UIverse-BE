@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -65,14 +64,15 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
                 keywords
         );
 
-        // 캐시에 결과 저장 및 TTL 설정
+        // 캐시에 결과 저장 및 만료 시각 설정
+        // 결과는 다음 시간대 내내 제공되므로, 계산 시각과 관계없이 제공 시간대 종료 + 여유 시간에 만료
         String resultKey = PopularRedisKeys.result(key);
 
         // JSON 역직렬화 오류로 String으로 Redis에 저장
         try{
             String stringResponse = objectMapper.writeValueAsString(response);
             redisTemplate.opsForValue().set(resultKey, stringResponse);
-            redisTemplate.expire(resultKey, Duration.ofHours(1));
+            redisTemplate.expireAt(resultKey, PopularRedisKeys.resultExpireAt(key));
         } catch(JsonProcessingException e) {
             log.error("인기 검색어 결과 JSON 직렬화 실패", e);
         }
