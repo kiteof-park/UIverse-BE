@@ -24,6 +24,7 @@ public final class PopularRedisKeys {
     private static final String MAIN_KEY_PREFIX = "popular_keywords:";
     private static final String GAP_KEY_PREFIX = "popular_keywords_gap:";
     private static final String RESULT_KEY_PREFIX = "popular_result:";
+    private static final String LOCK_KEY_PREFIX = "popular_lock:";
 
     private static final DateTimeFormatter HOUR_FORMAT = new DateTimeFormatterBuilder()
             .appendPattern("yyyyMMddHH")
@@ -51,6 +52,11 @@ public final class PopularRedisKeys {
     /** H시 검색어로 계산한 인기 검색어·상품 결과 캐시 키 */
     public static String result(String hour) {
         return RESULT_KEY_PREFIX + hour;
+    }
+
+    /** H시 결과 캐시가 없을 때 한 요청만 계산하도록 잡는 분산 락 키 */
+    public static String lock(String hour) {
+        return LOCK_KEY_PREFIX + hour;
     }
 
     /**
