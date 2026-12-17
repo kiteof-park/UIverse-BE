@@ -1,6 +1,7 @@
 package com.jishop.popular.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jishop.popular.PopularRedisKeys;
 import com.jishop.product.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
@@ -23,9 +23,6 @@ public class SearchServiceImpl implements SearchService {
     private final ProductRepository productRepository;              // 상품DB 검증
     private final RedisTemplate<String, Object> redisTemplate;      // Redis에 검색어 저장(key-value)
     private final ObjectMapper objectMapper;                        // 로그 -> json 변환
-
-    private static final String MAIN_KEY_PREFIX = "popular_keywords:";
-    private static final String GAP_KEY_PREFIX = "popular_keywords_gap:";
 
     /**
      * 검색어 처리 메서드
@@ -55,28 +52,7 @@ public class SearchServiceImpl implements SearchService {
         }
 
         // 검색어 검증이 완료되면, 검색어를 Redis에 저장
-            // 00분 ~ 55분 까지는 메인 키에 저장 - 상품 계산에 사용
-            // 55분 ~ 59분 까지는 여분 키에 저장 - 다음 시간대 상품 계산에 사용
-            // 상품 계산 작업 처리 시간을 확보해 매 시간(정각)마다 계산된 데이터를 제공
-        LocalDateTime now = LocalDateTime.now();
-        int minute = now.getMinute();
-        String currentHourKey = now.format(DateTimeFormatter.ofPattern("yyyyMMddHH"));
-
-        // ♻️ 시연 및 테스트를 위해 Redis Key를 5분 단위로 생성
-//        String minuteKey = now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmm")).substring(0,11) + "0";
-
-        // 1시간 후 자동 삭제를 위해 TTL 설정- hourKey에 해당하는 전체 ZSet(key, keyword, score) 삭제
-            // TTL 설정 2시간으로 수정 - 다음 시간대에서 사용할 수 있도록 수정
-        if(minute > 55){
-            String gapKey = GAP_KEY_PREFIX + currentHourKey;
-            redisTemplate.opsForZSet().incrementScore(gapKey, keyword, 1.0);
-            redisTemplate.expire(currentHourKey, Duration.ofHours(2));
-        }
-        else {
-            String mainKey = MAIN_KEY_PREFIX + currentHourKey;
-            redisTemplate.opsForZSet().incrementScore(mainKey, keyword, 1.0);
-            redisTemplate.expire(currentHourKey, Duration.ofHours(2));
-        }
+        saveKeyword(keyword, LocalDateTime.now());
 
         // ♻️ 배포를 위해 Logstash(ELK) 제거
         // 로그 데이터 생성 및 전송 - 검색어, 사용자IP, 타임스탬프
@@ -94,6 +70,30 @@ public class SearchServiceImpl implements SearchService {
 //        }
 
         return true;
+    }
+
+    /**
+     * 검색어를 시간대별 Redis ZSet에 저장
+     * 00분 ~ 55분 까지는 메인 키에 저장 - 상품 계산에 사용
+     * 56분 ~ 59분 까지는 여분(gap) 키에 저장 - 다음 시간대 상품 계산에 사용
+     * 상품 계산 작업 처리 시간을 확보해 매 시간(정각)마다 계산된 데이터를 제공
+     * 다음 시간대에서 사용할 수 있도록 TTL 2시간 설정
+     *
+     * @param keyword   검증이 끝난 검색어
+     * @param now       검색 시각
+     */
+    void saveKeyword(String keyword, LocalDateTime now) {
+        String currentHour = PopularRedisKeys.hour(now);
+
+        // ♻️ 시연 및 테스트를 위해 Redis Key를 5분 단위로 생성
+//        String minuteKey = now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmm")).substring(0,11) + "0";
+
+        String key = now.getMinute() > 55
+                ? PopularRedisKeys.gap(currentHour)
+                : PopularRedisKeys.main(currentHour);
+
+        redisTemplate.opsForZSet().incrementScore(key, keyword, 1.0);
+        redisTemplate.expire(currentHour, Duration.ofHours(2));
     }
 
     /**

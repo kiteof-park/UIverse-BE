@@ -2,6 +2,7 @@ package com.jishop.popular.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jishop.popular.PopularRedisKeys;
 import com.jishop.popular.dto.PopularKeywordResponse;
 import com.jishop.popular.dto.PopularProductResponse;
 import com.jishop.popular.dto.PopularResponse;
@@ -32,19 +33,16 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
     private final ProductScoreService productScoreService;
     private final ObjectMapper objectMapper;
 
-    private static final String MAIN_KEY_PREFIX = "popular_keywords:";
-    private static final String RESULT_KEY_PREFIX = "popular_result:";
-
     /**
      * Redis에 저장된 인기검색어를 기반으로 각 검색어별 인기 상품을 반환하고, 그 결과를 캐싱
      *
-     * @param key   인기검색어가 저장된 key
+     * @param key   인기검색어 시간대(yyyyMMddHH), 접두어 없는 시간 문자열
      * @return 인기검색어와 인기상품 리스트
      */
     @Override
     public PopularKeywordResponse calculateAndCacheResult(String key) {
         //  Redis에서 시간대 key로 인기 검색어 상위 10개 가져오기
-        String redisKey = MAIN_KEY_PREFIX + key;
+        String redisKey = PopularRedisKeys.main(key);
         Set<ZSetOperations.TypedTuple<Object>> popularKewords = redisTemplate.opsForZSet()
                 .reverseRangeWithScores(redisKey, 0, 9);
 
@@ -68,7 +66,7 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
         );
 
         // 캐시에 결과 저장 및 TTL 설정
-        String resultKey = RESULT_KEY_PREFIX + key;
+        String resultKey = PopularRedisKeys.result(key);
 
         // JSON 역직렬화 오류로 String으로 Redis에 저장
         try{
