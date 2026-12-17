@@ -3,6 +3,7 @@ package com.jishop.popular.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jishop.popular.PopularRedisKeys;
 import com.jishop.popular.dto.PopularKeywordResponse;
 import com.jishop.popular.dto.PopularResponse;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 
@@ -25,8 +25,6 @@ public class PopularServiceImpl implements PopularService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final ObjectMapper objectMapper;
     private final PopularCalculationService popularCalculationService;
-
-    private static final String RESULT_KEY_PREFIX = "popular_result:";
 
     /**
      * 쇼핑몰 메인 페이지에서 5위까지의 인기검색어와 인기상품리스트 반환
@@ -54,8 +52,8 @@ public class PopularServiceImpl implements PopularService {
     public PopularKeywordResponse getPopularKeywordsAndProducts(int limit){
         LocalDateTime now = LocalDateTime.now();
 
-        String previousHourKey = now.minusHours(1).format(DateTimeFormatter.ofPattern("yyyyMMddHH"));
-        String resultKey = RESULT_KEY_PREFIX + previousHourKey;
+        String previousHourKey = PopularRedisKeys.hour(now.minusHours(1));
+        String resultKey = PopularRedisKeys.result(previousHourKey);
 
         String cachedResult = (String) redisTemplate.opsForValue().get(resultKey);
 
@@ -69,7 +67,7 @@ public class PopularServiceImpl implements PopularService {
             }
         }
         // 캐시 미스 시 수행
-            // 캐스 스톰 문제 발생 가능성
+            // 캐스 스탬피드 문제 발생 가능성
             // 락 메커니즘 구현이 필요
         PopularKeywordResponse calculatedResponse = popularCalculationService.calculateAndCacheResult(previousHourKey);
         return limitKeywords(calculatedResponse, limit);

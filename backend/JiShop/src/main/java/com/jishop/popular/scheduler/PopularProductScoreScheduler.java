@@ -1,5 +1,6 @@
 package com.jishop.popular.scheduler;
 
+import com.jishop.popular.PopularRedisKeys;
 import com.jishop.popular.service.PopularCalculationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -8,7 +9,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 
 @Slf4j
@@ -19,31 +19,44 @@ public class PopularProductScoreScheduler {
     private final RedisTemplate<String, Object> redisTemplate;
     private final PopularCalculationService popularCalculationService;
 
-    private static final String MAIN_KEY_PREFIX = "popular_keywords:";
-    private static final String GAP_KEY_PREFIX = "popular_keywords_gap:";
+    /** 매시 56분 10초. 검색 저장은 56분부터 gap 키로 가므로, 10초는 55분대 저장이 도착할 여유 시간이다. */
+    static final String CRON = "10 56 * * * *";
 
     /**
      * 매 시간마다 Redis에 저장된 인기 검색어를 바탕으로 연관 상품 점수를 계산하는 스케줄러
      * 55분까지 입력된 검색어를 현재 시간대의 인기 검색어로 처리하고,
      * 56분부터는 인기 검색어에 해당하는 인기 상품 리스트를 반환하기 위해 상품 점수를 계산하는 시간으로 스케줄러 처리
+     * 55분대에 시각을 정한 검색 저장이 늦게 도착해도 반영되도록 56분 10초에 마감한다.
      */
-    @Scheduled(cron = "0 56 * * * *")
+    @Scheduled(cron = PopularProductScoreScheduler.CRON)
     public void calculatePopularProductScore() {
-        LocalDateTime now = LocalDateTime.now();
-        String currentHourKey = MAIN_KEY_PREFIX + now.format(DateTimeFormatter.ofPattern("yyyyMMddHH"));
+        calculateAt(LocalDateTime.now());
+    }
 
-        popularCalculationService.calculateAndCacheResult(currentHourKey);
+    /**
+     * 이전 시간대 gap 키를 현재 시간대 메인 키에 먼저 병합한 뒤 계산한다.
+     * H시 결과는 (H-1)시 56분 ~ H시 55분 검색을 집계한다.
+     *
+     * @param now   스케줄러 실행 시각
+     */
+    void calculateAt(LocalDateTime now) {
+        String currentHour = PopularRedisKeys.hour(now);
+        String mainKey = PopularRedisKeys.main(currentHour);
+        String previousHourGapKey = PopularRedisKeys.gap(PopularRedisKeys.hour(now.minusHours(1)));
 
-        // 이전 시간대 gapKey를 생성하고,  저장된 데이터가 있으면 현재 시간대 키와 병합
-        // gapKey에 저장된 데이터를 다음 시간대 계산에 반영시킴
-        String previousHourGapKey = GAP_KEY_PREFIX + now.minusHours(1).format(DateTimeFormatter.ofPattern("yyyyMMddHH"));
+        // 이전 시간대 gapKey에 저장된 데이터가 있으면 현재 시간대 키와 병합
+        // 계산보다 먼저 병합해야 gapKey의 검색어가 현재 시간대 계산에 반영된다
         Long gapCount = redisTemplate.opsForZSet().size(previousHourGapKey);
 
         if (gapCount != null && gapCount > 0) {
-            String currentKey = MAIN_KEY_PREFIX + now.format(DateTimeFormatter.ofPattern("yyyyMMddHH"));
-            redisTemplate.opsForZSet().unionAndStore(currentKey, previousHourGapKey, currentKey);
+            redisTemplate.opsForZSet().unionAndStore(mainKey, previousHourGapKey, mainKey);
+            // unionAndStore는 대상 키를 새로 써서 TTL이 사라지므로 다시 설정
+            redisTemplate.expire(mainKey, PopularRedisKeys.KEYWORD_TTL);
             redisTemplate.delete(previousHourGapKey);
         }
-        log.info("상품 계산 및 캐시 저장 완료 : {}", currentHourKey);
+
+        // 계산 서비스에는 접두어 없이 시간 문자열만 넘긴다
+        popularCalculationService.calculateAndCacheResult(currentHour);
+        log.info("상품 계산 및 캐시 저장 완료 : {}", mainKey);
     }
 }

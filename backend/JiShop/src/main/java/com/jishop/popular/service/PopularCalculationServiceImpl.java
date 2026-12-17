@@ -2,6 +2,7 @@ package com.jishop.popular.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jishop.popular.PopularRedisKeys;
 import com.jishop.popular.dto.PopularKeywordResponse;
 import com.jishop.popular.dto.PopularProductResponse;
 import com.jishop.popular.dto.PopularResponse;
@@ -17,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -32,19 +32,16 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
     private final ProductScoreService productScoreService;
     private final ObjectMapper objectMapper;
 
-    private static final String MAIN_KEY_PREFIX = "popular_keywords:";
-    private static final String RESULT_KEY_PREFIX = "popular_result:";
-
     /**
      * Redis에 저장된 인기검색어를 기반으로 각 검색어별 인기 상품을 반환하고, 그 결과를 캐싱
      *
-     * @param key   인기검색어가 저장된 key
+     * @param key   인기검색어 시간대(yyyyMMddHH), 접두어 없는 시간 문자열
      * @return 인기검색어와 인기상품 리스트
      */
     @Override
     public PopularKeywordResponse calculateAndCacheResult(String key) {
         //  Redis에서 시간대 key로 인기 검색어 상위 10개 가져오기
-        String redisKey = MAIN_KEY_PREFIX + key;
+        String redisKey = PopularRedisKeys.main(key);
         Set<ZSetOperations.TypedTuple<Object>> popularKewords = redisTemplate.opsForZSet()
                 .reverseRangeWithScores(redisKey, 0, 9);
 
@@ -67,14 +64,15 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
                 keywords
         );
 
-        // 캐시에 결과 저장 및 TTL 설정
-        String resultKey = RESULT_KEY_PREFIX + key;
+        // 캐시에 결과 저장 및 만료 시각 설정
+        // 결과는 다음 시간대 내내 제공되므로, 계산 시각과 관계없이 제공 시간대 종료 + 여유 시간에 만료
+        String resultKey = PopularRedisKeys.result(key);
 
         // JSON 역직렬화 오류로 String으로 Redis에 저장
         try{
             String stringResponse = objectMapper.writeValueAsString(response);
             redisTemplate.opsForValue().set(resultKey, stringResponse);
-            redisTemplate.expire(resultKey, Duration.ofHours(1));
+            redisTemplate.expireAt(resultKey, PopularRedisKeys.resultExpireAt(key));
         } catch(JsonProcessingException e) {
             log.error("인기 검색어 결과 JSON 직렬화 실패", e);
         }
