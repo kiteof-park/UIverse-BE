@@ -19,12 +19,16 @@ public class PopularProductScoreScheduler {
     private final RedisTemplate<String, Object> redisTemplate;
     private final PopularCalculationService popularCalculationService;
 
+    /** 매시 56분 10초. 검색 저장은 56분부터 gap 키로 가므로, 10초는 55분대 저장이 도착할 여유 시간이다. */
+    static final String CRON = "10 56 * * * *";
+
     /**
      * 매 시간마다 Redis에 저장된 인기 검색어를 바탕으로 연관 상품 점수를 계산하는 스케줄러
      * 55분까지 입력된 검색어를 현재 시간대의 인기 검색어로 처리하고,
      * 56분부터는 인기 검색어에 해당하는 인기 상품 리스트를 반환하기 위해 상품 점수를 계산하는 시간으로 스케줄러 처리
+     * 55분대에 시각을 정한 검색 저장이 늦게 도착해도 반영되도록 56분 10초에 마감한다.
      */
-    @Scheduled(cron = "0 56 * * * *")
+    @Scheduled(cron = PopularProductScoreScheduler.CRON)
     public void calculatePopularProductScore() {
         calculateAt(LocalDateTime.now());
     }
