@@ -9,7 +9,6 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -77,7 +76,7 @@ public class SearchServiceImpl implements SearchService {
      * 00분 ~ 55분 까지는 메인 키에 저장 - 상품 계산에 사용
      * 56분 ~ 59분 까지는 여분(gap) 키에 저장 - 다음 시간대 상품 계산에 사용
      * 상품 계산 작업 처리 시간을 확보해 매 시간(정각)마다 계산된 데이터를 제공
-     * 다음 시간대에서 사용할 수 있도록 TTL 2시간 설정
+     * 다음 시간대에서도 사용할 수 있도록 저장한 키에 TTL 2시간 설정
      *
      * @param keyword   검증이 끝난 검색어
      * @param now       검색 시각
@@ -93,7 +92,7 @@ public class SearchServiceImpl implements SearchService {
                 : PopularRedisKeys.main(currentHour);
 
         redisTemplate.opsForZSet().incrementScore(key, keyword, 1.0);
-        redisTemplate.expire(currentHour, Duration.ofHours(2));
+        redisTemplate.expire(key, PopularRedisKeys.KEYWORD_TTL);
     }
 
     /**

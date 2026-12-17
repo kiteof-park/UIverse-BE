@@ -1,5 +1,6 @@
 package com.jishop.popular;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -9,6 +10,9 @@ import java.time.format.DateTimeFormatter;
  * 다른 클래스는 시간 문자열(yyyyMMddHH)만 주고받는다.
  */
 public final class PopularRedisKeys {
+
+    /** 검색어 ZSet(메인 키·gap 키)의 수명 */
+    public static final Duration KEYWORD_TTL = Duration.ofHours(2);
 
     private static final String MAIN_KEY_PREFIX = "popular_keywords:";
     private static final String GAP_KEY_PREFIX = "popular_keywords_gap:";

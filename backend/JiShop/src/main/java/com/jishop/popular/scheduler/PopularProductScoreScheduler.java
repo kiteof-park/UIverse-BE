@@ -46,6 +46,8 @@ public class PopularProductScoreScheduler {
 
         if (gapCount != null && gapCount > 0) {
             redisTemplate.opsForZSet().unionAndStore(mainKey, previousHourGapKey, mainKey);
+            // unionAndStore는 대상 키를 새로 써서 TTL이 사라지므로 다시 설정
+            redisTemplate.expire(mainKey, PopularRedisKeys.KEYWORD_TTL);
             redisTemplate.delete(previousHourGapKey);
         }
 
