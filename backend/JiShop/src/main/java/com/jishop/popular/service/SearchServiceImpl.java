@@ -1,6 +1,7 @@
 package com.jishop.popular.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jishop.popular.FulltextKeyword;
 import com.jishop.popular.PopularRedisKeys;
 import com.jishop.product.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
@@ -10,8 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Arrays;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -45,7 +44,7 @@ public class SearchServiceImpl implements SearchService {
             return false;
         }
 
-        keyword = convertToBooleanString(keyword);
+        keyword = FulltextKeyword.toBooleanMode(keyword);
 
         if(!isRelatedToSaleProduct(keyword)){
             log.info("상품 또는 쇼핑몰과 연관성이 없는 검색어: {}", keyword);
@@ -100,6 +99,7 @@ public class SearchServiceImpl implements SearchService {
     /**
      * 검색어 유효성 검사 메서드
      * - null 체크, 빈 값 체크
+     * - FULLTEXT 연산자 문자를 지우면 남는 게 없는 검색어(예: "()") 체크
      *
      * @param keyword   입력받은 검색어
      * @return          유효하면 true, 아니면 false
@@ -110,7 +110,7 @@ public class SearchServiceImpl implements SearchService {
             return false;
         }
 
-        return true;
+        return !FulltextKeyword.toBooleanMode(keyword).isEmpty();
     }
 
     /**
@@ -123,19 +123,5 @@ public class SearchServiceImpl implements SearchService {
     public boolean isRelatedToSaleProduct(String keyword) {
         // 인기 상품 후보와 같은 노출 조건으로 확인해, 보여 줄 상품이 있는 검색어만 집계한다
         return productRepository.existsPopularCandidateByFulltext(keyword) > 0;
-    }
-
-    /**
-     * 검색어 전처리 메서드
-     * 검색어 유효성 검사 시 fulltext index를 boolean mode로 사용하기 위함
-     *
-     * @param keyword   입력받은 검색어
-     * @return          전처리된 검색어
-     */
-    private String convertToBooleanString(String keyword){
-        return Arrays.stream(keyword.trim().split("\\s+"))
-                .filter(word -> !word.isBlank())
-                .map(word -> "+" + word)
-                .collect(Collectors.joining(" "));
     }
 }

@@ -2,6 +2,7 @@ package com.jishop.popular.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jishop.popular.FulltextKeyword;
 import com.jishop.popular.PopularRedisKeys;
 import com.jishop.popular.dto.PopularKeywordResponse;
 import com.jishop.popular.dto.PopularProductResponse;
@@ -19,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -107,7 +107,7 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
         }
         // 그 외에는 Fulltext 검색으로 통합 처리
         else {
-            products = productRepository.findPopularCandidatesByFulltext(convertToBooleanString(keyword));
+            products = productRepository.findPopularCandidatesByFulltext(FulltextKeyword.toBooleanMode(keyword));
         }
 
         // 상품 리스트를 ProductScoreService로 전달해 상품들의 점수를 계산
@@ -176,20 +176,6 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
                 0,
                 0.0
         );
-    }
-
-    /**
-     * 검색어 전처리 메서드
-     * 검색어로 상품 리스트 조회 시 fulltext index를 boolean mode로 사용하기 위함
-     *
-     * @param keyword   입력받은 검색어
-     * @return          전처리된 검색어
-     */
-    private String convertToBooleanString(String keyword){
-        return Arrays.stream(keyword.trim().split("\\s+"))
-                .filter(word -> !word.isBlank())
-                .map(word -> "+" + word)
-                .collect(Collectors.joining(" "));
     }
 
     /**
