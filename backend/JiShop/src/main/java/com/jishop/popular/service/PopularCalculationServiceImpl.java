@@ -17,7 +17,6 @@ import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -115,8 +114,9 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
         List<ProductScore> productScores = productScoreService.calculateAndUpdateScore(products);
     
         // 모든 상품 리스트의 점수가 0점인지 확인
+        // 점수는 계산으로 만든 새 객체라 == 로는 비교할 수 없어 값(signum)으로 확인한다
         boolean allZeroScore =  productScores.stream()
-                .allMatch(score -> score.getWeightedScore() == BigDecimal.ZERO);
+                .allMatch(score -> score.getWeightedScore().signum() == 0);
         
         // 모든 상품 리스트의 점수가 0점이면 상품 조회수(product_view_count)를 기준으로 정렬
         if(allZeroScore){
