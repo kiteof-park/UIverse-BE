@@ -23,7 +23,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * 인기 상품 고르기(findPopularProductsByKeyword) 단위 테스트
- * D7(브랜드 분기 미실행), D5(0점 판정 참조 비교)
+ * D7(브랜드 분기 미실행), D5(0점 판정 참조 비교), I3(FULLTEXT 입력 처리)
  */
 @ExtendWith(MockitoExtension.class)
 class PopularProductSelectionTest {
@@ -80,6 +80,18 @@ class PopularProductSelectionTest {
 
         verify(productRepository).findPopularCandidatesByFulltext("+나이키 +에어");
         verify(productRepository, never()).findPopularCandidatesByBrand(anyString());
+    }
+
+    @Test
+    @DisplayName("FULLTEXT 후보도 검색어 저장과 같은 변환으로 연산자 문자를 지운다 - I3")
+    void fulltextKeywordRemovesOperatorCharacters() {
+        when(productRepository.existsPopularCandidateByBrand("(가방")).thenReturn(false);
+        when(productRepository.findPopularCandidatesByFulltext("+가방")).thenReturn(List.of());
+        when(productScoreService.calculateAndUpdateScore(List.of())).thenReturn(List.of());
+
+        calculationService.findPopularProductsByKeyword("(가방", 4);
+
+        verify(productRepository).findPopularCandidatesByFulltext("+가방");
     }
 
     @Test
