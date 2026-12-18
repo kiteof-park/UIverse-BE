@@ -21,7 +21,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * 검색어 저장 서비스의 검증 순서 단위 테스트
- * D8(null 검색어 NPE), D12(검색어 저장 때 관련 상품 확인에 노출 조건)
+ * D8(null 검색어 NPE), D12(검색어 저장 때 관련 상품 확인에 노출 조건), I3(FULLTEXT 입력 처리)
  */
 @ExtendWith(MockitoExtension.class)
 class SearchKeywordValidationTest {
@@ -61,6 +61,28 @@ class SearchKeywordValidationTest {
 
         assertThat(processed).isTrue();
         verify(zSetOperations).incrementScore(anyString(), eq("+나이키 +에어"), eq(1.0));
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"()", "- *", "\""})
+    @DisplayName("연산자 문자만 있는 검색어는 상품 확인 없이 저장하지 않는다 - I3")
+    void operatorOnlyKeywordIsRejected(String keyword) {
+        boolean processed = searchService.processSearch(keyword, "127.0.0.1");
+
+        assertThat(processed).isFalse();
+        verifyNoInteractions(productRepository, redisTemplate);
+    }
+
+    @Test
+    @DisplayName("연산자 문자를 지운 검색어로 상품을 확인하고 저장한다 - I3")
+    void operatorCharactersAreRemovedBeforeSaving() {
+        when(productRepository.existsPopularCandidateByFulltext("+가방")).thenReturn(1L);
+        when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+
+        boolean processed = searchService.processSearch("(가방", "127.0.0.1");
+
+        assertThat(processed).isTrue();
+        verify(zSetOperations).incrementScore(anyString(), eq("+가방"), eq(1.0));
     }
 
     @Test
