@@ -3,6 +3,7 @@ package com.jishop.popular.controller;
 import com.jishop.popular.dto.SearchRequest;
 import com.jishop.popular.service.SearchService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -21,7 +22,7 @@ public class SearchControllerImpl implements SearchController {
 
     @Override
     @PostMapping
-    public ResponseEntity<Void> search(@RequestBody SearchRequest searchRequest, HttpServletRequest servletRequest) {
+    public ResponseEntity<Void> search(@RequestBody @Valid SearchRequest searchRequest, HttpServletRequest servletRequest) {
         String clientIp = servletRequest.getRemoteAddr();
         boolean processedResult = searchService.processSearch(searchRequest.keyword(), clientIp);
         if(!processedResult){

@@ -38,12 +38,14 @@ public class SearchServiceImpl implements SearchService {
      */
     @Override
     public boolean processSearch(String keyword, String clientIp) {
-        keyword = convertToBooleanString(keyword);
-
+        // 검증을 전처리보다 먼저 한다
+        // 전처리(trim)는 null을 받으면 NPE가 난다
         if(!isValidKeyword(keyword)){
             log.info("유효하지 않은 검색어: {}", keyword);
             return false;
         }
+
+        keyword = convertToBooleanString(keyword);
 
         if(!isRelatedToSaleProduct(keyword)){
             log.info("상품 또는 쇼핑몰과 연관성이 없는 검색어: {}", keyword);
