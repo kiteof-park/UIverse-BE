@@ -119,7 +119,8 @@ public class SearchServiceImpl implements SearchService {
      */
     @Override
     public boolean isRelatedToSaleProduct(String keyword) {
-        return productRepository.existsByFulltext(keyword) > 0;
+        // 인기 상품 후보와 같은 노출 조건으로 확인해, 보여 줄 상품이 있는 검색어만 집계한다
+        return productRepository.existsPopularCandidateByFulltext(keyword) > 0;
     }
 
     /**

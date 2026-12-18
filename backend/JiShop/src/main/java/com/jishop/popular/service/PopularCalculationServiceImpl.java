@@ -96,16 +96,19 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
      */
     @Override
     public List<PopularProductResponse> findPopularProductsByKeyword(String keyword, int limit) {
-        keyword = convertToBooleanString(keyword);
+        // 브랜드명 비교에는 원래 검색어를 쓴다
+        // "+" 변환은 FULLTEXT BOOLEAN MODE 전용이라 FULLTEXT 호출 직전에만 한다
+        String brand = keyword.trim();
         List<Product> products;
 
         // 브랜드 이름과 정확히 일치하는 경우
-        if(productRepository.existsByProductInfo_Brand(keyword)){
-            products = productRepository.findAllByProductInfo_Brand(keyword);
+        // 후보 조회는 판매 중·공개·삭제 안 된 상품만 쓴다(ProductRepository.POPULAR_VISIBLE_*)
+        if(productRepository.existsPopularCandidateByBrand(brand)){
+            products = productRepository.findPopularCandidatesByBrand(brand);
         }
         // 그 외에는 Fulltext 검색으로 통합 처리
         else {
-            products = productRepository.searchByNameOrBrandFulltext(keyword);
+            products = productRepository.findPopularCandidatesByFulltext(convertToBooleanString(keyword));
         }
 
         // 상품 리스트를 ProductScoreService로 전달해 상품들의 점수를 계산
