@@ -38,12 +38,14 @@ public class SearchServiceImpl implements SearchService {
      */
     @Override
     public boolean processSearch(String keyword, String clientIp) {
-        keyword = convertToBooleanString(keyword);
-
+        // 검증을 전처리보다 먼저 한다
+        // 전처리(trim)는 null을 받으면 NPE가 난다
         if(!isValidKeyword(keyword)){
             log.info("유효하지 않은 검색어: {}", keyword);
             return false;
         }
+
+        keyword = convertToBooleanString(keyword);
 
         if(!isRelatedToSaleProduct(keyword)){
             log.info("상품 또는 쇼핑몰과 연관성이 없는 검색어: {}", keyword);
@@ -119,7 +121,8 @@ public class SearchServiceImpl implements SearchService {
      */
     @Override
     public boolean isRelatedToSaleProduct(String keyword) {
-        return productRepository.existsByFulltext(keyword) > 0;
+        // 인기 상품 후보와 같은 노출 조건으로 확인해, 보여 줄 상품이 있는 검색어만 집계한다
+        return productRepository.existsPopularCandidateByFulltext(keyword) > 0;
     }
 
     /**

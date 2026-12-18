@@ -34,21 +34,40 @@ public interface ProductRepository extends JpaRepository<Product, Long>, Product
             "SET p.discount_status = 'DAILY_DEAL', p.is_discount = true", nativeQuery = true)
     int updateNewDailyDeals();
 
-    boolean existsByProductInfo_Brand(String keyword);
+    /*
+     * 인기 검색어·인기 상품에서 노출할 수 있는 상품 조건
+     * 판매 중이고, 비공개가 아니며, 삭제되지 않은 상품만 쓴다.
+     * 오늘의 특가·위시리스트 인기순과 같은 기준에 삭제 여부를 더했다.
+     * 아래 인기 상품용 쿼리 네 개가 같은 조건을 쓴다.
+     */
+    String POPULAR_VISIBLE_JPQL = "p.status.saleStatus = com.jishop.product.domain.SaleStatus.SELLING "
+            + "AND p.status.secret = false AND p.deleteStatus = false";
+    String POPULAR_VISIBLE_SQL = "sale_status = 'SELLING' AND secret = false AND delete_status = false";
 
-    List<Product> findAllByProductInfo_Brand(String keyword);
+    /** 브랜드명이 정확히 같은 노출 가능 상품이 있는지 (인기 상품 브랜드 경로 판단) */
+    @Query("SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END FROM Product p "
+            + "WHERE p.productInfo.brand = :brand AND " + POPULAR_VISIBLE_JPQL)
+    boolean existsPopularCandidateByBrand(@Param("brand") String brand);
+
+    /** 브랜드명이 정확히 같은 노출 가능 상품 (인기 상품 브랜드 경로 후보) */
+    @Query("SELECT p FROM Product p WHERE p.productInfo.brand = :brand AND " + POPULAR_VISIBLE_JPQL)
+    List<Product> findPopularCandidatesByBrand(@Param("brand") String brand);
 
     // "남성 셔츠" 가 검색어로 들어온 경우 +남성 +셔츠로 변환(BOOLEAN MODE)
     // "남성셔츠" 가 검색으로 들어온 경우 남성, 성셔, 셔츠로 변환(ngram parser)
+    /** FULLTEXT로 찾은 노출 가능 상품이 있는지 (검색어 저장 때 관련 상품 확인) */
     @Query(
-            value = "SELECT EXISTS (SELECT 1 FROM products WHERE MATCH(name, brand) AGAINST(:keyword IN BOOLEAN MODE))",
+            value = "SELECT EXISTS (SELECT 1 FROM products WHERE MATCH(name, brand) AGAINST(:keyword IN BOOLEAN MODE) AND "
+                    + POPULAR_VISIBLE_SQL + ")",
             nativeQuery = true
     )
-    Long existsByFulltext(String keyword);
+    Long existsPopularCandidateByFulltext(@Param("keyword") String keyword);
 
+    /** FULLTEXT로 찾은 노출 가능 상품 (인기 상품 FULLTEXT 경로 후보) */
     @Query(
-            value = "SELECT * FROM products WHERE MATCH(name, brand) AGAINST(:keyword IN BOOLEAN MODE)",
+            value = "SELECT * FROM products WHERE MATCH(name, brand) AGAINST(:keyword IN BOOLEAN MODE) AND "
+                    + POPULAR_VISIBLE_SQL,
             nativeQuery = true
     )
-    List<Product> searchByNameOrBrandFulltext(@Param("keyword") String keyword);
+    List<Product> findPopularCandidatesByFulltext(@Param("keyword") String keyword);
 }

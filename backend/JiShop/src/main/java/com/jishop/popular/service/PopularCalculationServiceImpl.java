@@ -17,7 +17,6 @@ import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -96,24 +95,28 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
      */
     @Override
     public List<PopularProductResponse> findPopularProductsByKeyword(String keyword, int limit) {
-        keyword = convertToBooleanString(keyword);
+        // 브랜드명 비교에는 원래 검색어를 쓴다
+        // "+" 변환은 FULLTEXT BOOLEAN MODE 전용이라 FULLTEXT 호출 직전에만 한다
+        String brand = keyword.trim();
         List<Product> products;
 
         // 브랜드 이름과 정확히 일치하는 경우
-        if(productRepository.existsByProductInfo_Brand(keyword)){
-            products = productRepository.findAllByProductInfo_Brand(keyword);
+        // 후보 조회는 판매 중·공개·삭제 안 된 상품만 쓴다(ProductRepository.POPULAR_VISIBLE_*)
+        if(productRepository.existsPopularCandidateByBrand(brand)){
+            products = productRepository.findPopularCandidatesByBrand(brand);
         }
         // 그 외에는 Fulltext 검색으로 통합 처리
         else {
-            products = productRepository.searchByNameOrBrandFulltext(keyword);
+            products = productRepository.findPopularCandidatesByFulltext(convertToBooleanString(keyword));
         }
 
         // 상품 리스트를 ProductScoreService로 전달해 상품들의 점수를 계산
         List<ProductScore> productScores = productScoreService.calculateAndUpdateScore(products);
     
         // 모든 상품 리스트의 점수가 0점인지 확인
+        // 점수는 계산으로 만든 새 객체라 == 로는 비교할 수 없어 값(signum)으로 확인한다
         boolean allZeroScore =  productScores.stream()
-                .allMatch(score -> score.getWeightedScore() == BigDecimal.ZERO);
+                .allMatch(score -> score.getWeightedScore().signum() == 0);
         
         // 모든 상품 리스트의 점수가 0점이면 상품 조회수(product_view_count)를 기준으로 정렬
         if(allZeroScore){

@@ -92,6 +92,7 @@ public class ProductScoreServiceImpl implements ProductScoreService {
                 .product(product)
                 .recentOrderCount(recentOrderCount)
                 .reviewRating(reviewRating)
+                .reviewCount(reviewCount)
                 .totalOrderCount(totalOrderCount)
                 .recentOrderScore(recentOrderScore)
                 .reviewRatingScore(reviewRatingScore)
