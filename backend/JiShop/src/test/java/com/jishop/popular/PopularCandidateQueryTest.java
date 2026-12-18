@@ -18,9 +18,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * D12(인기 상품 후보에 노출 필터 없음) 쿼리 테스트
+ * D12(인기 상품 후보에 노출 필터 없음), I3(FULLTEXT 입력 처리) 쿼리 테스트
  * 실제 MySQL(test-env.ps1의 Docker jishop_shop)에서 인기 상품용 쿼리 네 개가
  * 판매 중·공개·삭제 안 된 상품만 돌려주는지 확인한다.
+ * 검색어 변환(FulltextKeyword) 결과가 실제 FULLTEXT에서 어떻게 검색되는지도 확인한다.
  *
  * FULLTEXT(ngram) 인덱스는 저장소의 스키마에 없다.
  * (name, brand) 인덱스가 없으면 테스트가 만들고 끝나면 지운다(prepareFulltextIndex).
@@ -39,6 +40,8 @@ class PopularCandidateQueryTest {
     private static final String BRAND = "제트큐브랜드";
     /** 비공개 상품만 있는 브랜드 */
     private static final String HIDDEN_ONLY_BRAND = "제트큐숨김";
+    /** I3 확인용 상품의 브랜드 */
+    private static final String OTHER_BRAND = "큐잼브랜드";
 
     @Autowired
     private ProductRepository productRepository;
@@ -69,6 +72,9 @@ class PopularCandidateQueryTest {
         insertProduct(990_006L, BRAND, "제트큐 가방 예약", "RESERVED", false, false);
         // 비공개 상품만 있는 브랜드, 그 상품에만 맞는 키워드
         insertProduct(990_007L, HIDDEN_ONLY_BRAND, "큐브숨김 상품", "SELLING", true, false);
+        // I3: 연산자 문자가 들어간 상품명, 1글자로 찾을 상품명
+        insertProduct(990_008L, OTHER_BRAND, "C++ 큐잼입문서", "SELLING", false, false);
+        insertProduct(990_009L, OTHER_BRAND, "옷걸이 큐잼세트", "SELLING", false, false);
     }
 
     @AfterAll
@@ -107,6 +113,31 @@ class PopularCandidateQueryTest {
     void fulltextExistsIgnoresHiddenOnlyKeyword() {
         assertThat(productRepository.existsPopularCandidateByFulltext("+제트큐")).isEqualTo(1L);
         assertThat(productRepository.existsPopularCandidateByFulltext("+큐브숨김")).isEqualTo(0L);
+    }
+
+    @Test
+    @DisplayName("괄호가 붙은 검색어도 연산자 문자를 지우면 상품을 찾는다 - I3")
+    void parenthesisKeywordFindsProductAfterConversion() {
+        // 변경 전 변환 결과: 괄호가 연산자로 읽혀 오류 없이 결과가 0개다
+        assertThat(productRepository.existsPopularCandidateByFulltext("+(제트큐")).isEqualTo(0L);
+
+        String keyword = FulltextKeyword.toBooleanMode("(제트큐");
+
+        assertThat(keyword).isEqualTo("+제트큐");
+        assertThat(productRepository.findPopularCandidatesByFulltext(keyword))
+                .extracting(Product::getId).containsExactly(990_001L);
+    }
+
+    @Test
+    @DisplayName("1글자로 줄어드는 검색어는 찾지 못한다(ngram_token_size 2 한계) - I3")
+    void singleCharacterKeywordIsNotFound() {
+        // 같은 상품을 2글자 이상 단어로는 찾는다
+        assertThat(productRepository.existsPopularCandidateByFulltext(FulltextKeyword.toBooleanMode("큐잼입문서"))).isEqualTo(1L);
+        assertThat(productRepository.existsPopularCandidateByFulltext(FulltextKeyword.toBooleanMode("옷걸이"))).isEqualTo(1L);
+
+        // C++는 C 1글자가 되고, 옷은 처음부터 1글자다
+        assertThat(productRepository.existsPopularCandidateByFulltext(FulltextKeyword.toBooleanMode("C++"))).isEqualTo(0L);
+        assertThat(productRepository.existsPopularCandidateByFulltext(FulltextKeyword.toBooleanMode("옷"))).isEqualTo(0L);
     }
 
     /**
