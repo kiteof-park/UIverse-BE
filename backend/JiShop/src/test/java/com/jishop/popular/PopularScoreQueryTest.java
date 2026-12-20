@@ -6,7 +6,10 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.jishop.popular.dto.PopularProductResponse;
 import com.jishop.popular.service.PopularCalculationService;
+import com.jishop.product.domain.Product;
 import com.jishop.product.repository.ProductRepository;
+import com.jishop.productscore.dto.ProductScoreResult;
+import com.jishop.productscore.service.ProductScoreService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -19,8 +22,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,10 +61,21 @@ class PopularScoreQueryTest {
     /** 주문·리뷰 없음 → 0 */
     private static final long NO_SALES = 990_204L;
 
+    /** 수정 전·후 값 비교용 브랜드(위 순위·SQL 수 테스트에 섞이지 않게 따로 둔다) */
+    private static final String COMPARE_BRAND = "I2비교브랜드";
+    /** review_products 행은 있지만 리뷰 수 0 → 평점 CASE의 ELSE 0 */
+    private static final long ZERO_REVIEW = 990_205L;
+    /** 리뷰 7개, 점수 합 10 → 평점 10/7 = 1.428571…(순환소수) */
+    private static final long REPEATING_RATING = 990_206L;
+
     @Autowired
     private PopularCalculationService popularCalculationService;
     @Autowired
     private ProductRepository productRepository;
+    @Autowired
+    private ProductScoreService productScoreService;
+    @Autowired
+    private LegacyScoreQueryRepository legacyScoreQueryRepository;
     @Autowired
     @Qualifier("shopDataSource")
     private DataSource dataSource;
@@ -76,6 +95,8 @@ class PopularScoreQueryTest {
         insertProduct(RECENT_SELLER, TRIPLE_BRAND);
         insertProduct(OLD_SELLER, TRIPLE_BRAND);
         insertProduct(NO_SALES, TRIPLE_BRAND);
+        insertProduct(ZERO_REVIEW, COMPARE_BRAND);
+        insertProduct(REPEATING_RATING, COMPARE_BRAND);
 
         LocalDateTime now = LocalDateTime.now();
         insertOrder(SINGLE, "PAYMENT_COMPLETED", false, now, 5);
@@ -83,10 +104,14 @@ class PopularScoreQueryTest {
         // 취소·삭제 주문은 판매로 세지 않는다(I1). 세면 RECENT_SELLER 주문량이 70이 된다
         insertOrder(RECENT_SELLER, "ORDER_CANCELED", true, now, 50);
         insertOrder(OLD_SELLER, "PURCHASED_CONFIRMED", false, now.minusMonths(2), 100);
+        insertOrder(REPEATING_RATING, "DELIVERED", false, now, 37);
+        insertOrder(REPEATING_RATING, "PURCHASED_CONFIRMED", false, now.minusMonths(3), 64);
 
         insertReviewProduct(SINGLE, 1, 5);
         insertReviewProduct(RECENT_SELLER, 2, 9);
         insertReviewProduct(OLD_SELLER, 3, 13);
+        insertReviewProduct(ZERO_REVIEW, 0, 0);
+        insertReviewProduct(REPEATING_RATING, 7, 10);
     }
 
     @AfterAll
@@ -130,6 +155,64 @@ class PopularScoreQueryTest {
 
         assertThat(detailSql).hasSize(1).noneMatch(sql -> sql.contains("product_scores"));
         assertThat(listSql).hasSize(1).noneMatch(sql -> sql.contains("product_scores"));
+    }
+
+    @Test
+    @DisplayName("수정 전 단건 쿼리와 새 묶음 쿼리의 지표·최종 점수가 BigDecimal 값과 자릿수까지 같다 - I2, 리뷰 R1-1")
+    void batchScoresMatchLegacySingleQueries() {
+        List<Long> ids = List.of(SINGLE, RECENT_SELLER, OLD_SELLER, NO_SALES, ZERO_REVIEW, REPEATING_RATING);
+        Map<Long, Product> productsById = productRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+        List<Product> products = ids.stream().map(productsById::get).toList();
+
+        List<ProductScoreResult> scores = productScoreService.calculateScores(products);
+
+        assertThat(scores).hasSize(ids.size());
+        LocalDateTime oneMonthAgo = LocalDateTime.now().minusMonths(1);
+        for (ProductScoreResult score : scores) {
+            Long id = score.product().getId();
+            // 수정 전 ProductScoreServiceImpl.calculateScore가 상품마다 보내던 쿼리 4개
+            int recent = safeInt(legacyScoreQueryRepository.countRecentOrdersByProductId(id, oneMonthAgo));
+            BigDecimal rating = safeDecimal(legacyScoreQueryRepository.getReviewRatingByProductId(id));
+            int reviewCount = safeInt(legacyScoreQueryRepository.countReviewsByProductId(id));
+            int total = safeInt(legacyScoreQueryRepository.countTotalOrdersByProductId(id));
+
+            assertThat(score.recentOrderCount()).as("최근 주문량, 상품 %d", id).isEqualTo(recent);
+            assertThat(score.totalOrderCount()).as("전체 주문량, 상품 %d", id).isEqualTo(total);
+            assertThat(score.reviewCount()).as("리뷰 수, 상품 %d", id).isEqualTo(reviewCount);
+            // equals는 값과 자릿수(scale)를 모두 비교한다
+            assertThat(score.reviewRating()).as("평점, 상품 %d", id).isEqualTo(rating);
+            assertThat(score.weightedScore()).as("최종 점수, 상품 %d", id)
+                    .isEqualTo(legacyWeightedScore(recent, rating, reviewCount, total));
+        }
+    }
+
+    /**
+     * 수정 전 ProductScoreServiceImpl.calculateScore의 정규화·가중치 식을 그대로 옮겼다(f429032).
+     * 수정 후 코드와 독립된 기대값으로 쓴다.
+     */
+    private static BigDecimal legacyWeightedScore(int recent, BigDecimal rating, int reviewCount, int total) {
+        BigDecimal recentOrderScore = legacyNormalize(recent, 50);
+        BigDecimal reviewRatingScore = rating.multiply(BigDecimal.valueOf(2));
+        BigDecimal reviewCountScore = legacyNormalize(reviewCount, 50);
+        BigDecimal totalOrderScore = legacyNormalize(total, 100);
+        return recentOrderScore.multiply(new BigDecimal("0.40"))
+                .add(reviewRatingScore.multiply(new BigDecimal("0.25")))
+                .add(reviewCountScore.multiply(new BigDecimal("0.20")))
+                .add(totalOrderScore.multiply(new BigDecimal("0.15")));
+    }
+
+    private static BigDecimal legacyNormalize(int value, int maxValue) {
+        return BigDecimal.valueOf(Math.min(value, maxValue) * 10.0 / maxValue)
+                .setScale(1, RoundingMode.HALF_UP);
+    }
+
+    private static int safeInt(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private static BigDecimal safeDecimal(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     /** 이 테스트 스레드에서 Hibernate가 보낸 SQL을 모은다(스케줄러 스레드의 SQL은 뺀다) */
