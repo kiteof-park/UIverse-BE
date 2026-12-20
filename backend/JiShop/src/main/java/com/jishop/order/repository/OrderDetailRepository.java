@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface OrderDetailRepository extends JpaRepository<OrderDetail, Long> {
@@ -48,6 +50,46 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Long> 
             "WHERE p.id = :productId AND o.createdAt >= :startDate AND " + SOLD_ORDER_JPQL)
     Integer countRecentOrdersByProductId(@Param("productId") Long productId,
                                      @Param("startDate") LocalDateTime startDate);
+
+    /**
+     * 여러 상품(product)의 최근 주문량을 한 번에 조회 (인기 상품 점수)
+     * 판매로 세는 주문(SOLD_ORDER_JPQL)만 센다.
+     * 기간 안에 팔린 주문이 없는 상품은 결과에 없다.
+     *
+     * @param productIds    조회할 상품id 목록
+     * @param startDate     조회 시작 날짜(1달전)
+     * @return 상품별 주문량 합계
+     */
+    @Query("SELECT p.id AS productId, SUM(od.quantity) AS orderCount FROM OrderDetail od " +
+            "JOIN od.saleProduct sp " +
+            "JOIN sp.product p " +
+            "JOIN od.order o " +
+            "WHERE p.id IN :productIds AND o.createdAt >= :startDate AND " + SOLD_ORDER_JPQL + " " +
+            "GROUP BY p.id")
+    List<ProductOrderCount> countRecentOrdersByProductIds(@Param("productIds") Collection<Long> productIds,
+                                                          @Param("startDate") LocalDateTime startDate);
+
+    /**
+     * 여러 상품(product)의 전체 주문량을 한 번에 조회 (인기 상품 점수)
+     * 판매로 세는 주문(SOLD_ORDER_JPQL)만 센다.
+     * 팔린 주문이 없는 상품은 결과에 없다.
+     *
+     * @param productIds    조회할 상품id 목록
+     * @return 상품별 주문량 합계
+     */
+    @Query("SELECT p.id AS productId, SUM(od.quantity) AS orderCount FROM OrderDetail od " +
+            "JOIN od.saleProduct sp " +
+            "JOIN sp.product p " +
+            "JOIN od.order o " +
+            "WHERE p.id IN :productIds AND " + SOLD_ORDER_JPQL + " " +
+            "GROUP BY p.id")
+    List<ProductOrderCount> countTotalOrdersByProductIds(@Param("productIds") Collection<Long> productIds);
+
+    /** 상품별 주문량 합계 */
+    interface ProductOrderCount {
+        Long getProductId();
+        Integer getOrderCount();
+    }
 
     /**
      * 특정 상품(product)의 주문량 조회

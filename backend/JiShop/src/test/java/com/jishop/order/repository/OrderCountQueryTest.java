@@ -1,5 +1,6 @@
 package com.jishop.order.repository;
 
+import com.jishop.order.repository.OrderDetailRepository.ProductOrderCount;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -12,11 +13,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * I1(주문량 집계에 주문 상태 필터 없음) 쿼리 테스트
+ * I1(주문량 집계에 주문 상태 필터 없음), I2(상품마다 따로 하던 주문량 조회를 묶음 조회로 바꿈) 쿼리 테스트
  * 실제 MySQL(test-env.ps1의 Docker jishop_shop)에서 주문량 쿼리 두 개가
  * 결제 완료 이후 상태이고 삭제되지 않은 주문만 세는지 확인한다.
  *
@@ -32,6 +34,8 @@ class OrderCountQueryTest {
     private static final long SALE_PRODUCT_ID = 990_101L;
     private static final long FIRST_ORDER_ID = 990_101L;
     private static final long LAST_ORDER_ID = 990_120L;
+    /** 주문을 넣지 않은 상품 ID(묶음 조회 결과에 없어야 한다) */
+    private static final long NO_ORDER_PRODUCT_ID = 990_102L;
 
     /** 결제 대기 1 */
     private static final int PENDING = 1;
@@ -90,16 +94,29 @@ class OrderCountQueryTest {
     }
 
     @Test
-    @DisplayName("최근 주문량은 기간 안의 결제 완료 이후·삭제 안 된 주문만 센다 - I1")
+    @DisplayName("최근 주문량은 기간 안의 결제 완료 이후·삭제 안 된 주문만 센다 - I1, I2")
     void recentOrdersCountOnlyPaidOrders() {
-        Integer count = orderDetailRepository.countRecentOrdersByProductId(PRODUCT_ID, LocalDateTime.now().minusMonths(1));
+        List<ProductOrderCount> counts = orderDetailRepository.countRecentOrdersByProductIds(
+                List.of(PRODUCT_ID, NO_ORDER_PRODUCT_ID), LocalDateTime.now().minusMonths(1));
 
-        assertThat(count).isEqualTo(PAID_RECENT);
+        // 주문이 없는 상품은 결과에 없다(점수 계산에서 0으로 처리)
+        assertThat(counts).extracting(ProductOrderCount::getProductId).containsExactly(PRODUCT_ID);
+        assertThat(counts).extracting(ProductOrderCount::getOrderCount).containsExactly(PAID_RECENT);
     }
 
     @Test
-    @DisplayName("전체 주문량은 결제 완료 이후·삭제 안 된 주문만 센다 - I1")
+    @DisplayName("전체 주문량은 결제 완료 이후·삭제 안 된 주문만 센다 - I1, I2")
     void totalOrdersCountOnlyPaidOrders() {
+        List<ProductOrderCount> counts = orderDetailRepository.countTotalOrdersByProductIds(
+                List.of(PRODUCT_ID, NO_ORDER_PRODUCT_ID));
+
+        assertThat(counts).extracting(ProductOrderCount::getProductId).containsExactly(PRODUCT_ID);
+        assertThat(counts).extracting(ProductOrderCount::getOrderCount).containsExactly(PAID_RECENT + PAID_OLD);
+    }
+
+    @Test
+    @DisplayName("오늘의 특가 판매량은 상품 하나의 전체 주문량 쿼리를 그대로 쓴다 - I1")
+    void dailyDealTotalOrdersCountOnlyPaidOrders() {
         Integer count = orderDetailRepository.countTotalOrdersByProductId(PRODUCT_ID);
 
         assertThat(count).isEqualTo(PAID_RECENT + PAID_OLD);
