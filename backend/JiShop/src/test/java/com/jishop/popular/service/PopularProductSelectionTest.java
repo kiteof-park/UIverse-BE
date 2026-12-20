@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jishop.popular.dto.PopularProductResponse;
 import com.jishop.product.domain.Product;
 import com.jishop.product.repository.ProductRepository;
-import com.jishop.productscore.domain.ProductScore;
+import com.jishop.productscore.dto.ProductScoreResult;
 import com.jishop.productscore.service.ProductScoreService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,7 +48,7 @@ class PopularProductSelectionTest {
     void brandKeywordUsesBrandPath() {
         when(productRepository.existsPopularCandidateByBrand("나이키")).thenReturn(true);
         when(productRepository.findPopularCandidatesByBrand("나이키")).thenReturn(List.of());
-        when(productScoreService.calculateAndUpdateScore(List.of())).thenReturn(List.of());
+        when(productScoreService.calculateScores(List.of())).thenReturn(List.of());
 
         calculationService.findPopularProductsByKeyword("나이키", 4);
 
@@ -61,7 +61,7 @@ class PopularProductSelectionTest {
     void multiWordBrandKeywordUsesOriginalKeyword() {
         when(productRepository.existsPopularCandidateByBrand("New Balance")).thenReturn(true);
         when(productRepository.findPopularCandidatesByBrand("New Balance")).thenReturn(List.of());
-        when(productScoreService.calculateAndUpdateScore(List.of())).thenReturn(List.of());
+        when(productScoreService.calculateScores(List.of())).thenReturn(List.of());
 
         calculationService.findPopularProductsByKeyword("New Balance", 4);
 
@@ -74,7 +74,7 @@ class PopularProductSelectionTest {
     void nonBrandKeywordUsesFulltextWithPlus() {
         when(productRepository.existsPopularCandidateByBrand("나이키 에어")).thenReturn(false);
         when(productRepository.findPopularCandidatesByFulltext("+나이키 +에어")).thenReturn(List.of());
-        when(productScoreService.calculateAndUpdateScore(List.of())).thenReturn(List.of());
+        when(productScoreService.calculateScores(List.of())).thenReturn(List.of());
 
         calculationService.findPopularProductsByKeyword("나이키 에어", 4);
 
@@ -87,7 +87,7 @@ class PopularProductSelectionTest {
     void fulltextKeywordRemovesOperatorCharacters() {
         when(productRepository.existsPopularCandidateByBrand("(가방")).thenReturn(false);
         when(productRepository.findPopularCandidatesByFulltext("+가방")).thenReturn(List.of());
-        when(productScoreService.calculateAndUpdateScore(List.of())).thenReturn(List.of());
+        when(productScoreService.calculateScores(List.of())).thenReturn(List.of());
 
         calculationService.findPopularProductsByKeyword("(가방", 4);
 
@@ -104,7 +104,7 @@ class PopularProductSelectionTest {
         when(productRepository.existsPopularCandidateByBrand("가방")).thenReturn(false);
         when(productRepository.findPopularCandidatesByFulltext("+가방")).thenReturn(products);
         // 실제 점수처럼 계산(multiply)으로 만든 0. BigDecimal.ZERO와 값은 같고 객체는 다르다
-        when(productScoreService.calculateAndUpdateScore(products)).thenReturn(List.of(
+        when(productScoreService.calculateScores(products)).thenReturn(List.of(
                 score(few, calculatedZero()), score(many, calculatedZero()), score(middle, calculatedZero())));
 
         List<PopularProductResponse> result = calculationService.findPopularProductsByKeyword("가방", 4);
@@ -120,7 +120,7 @@ class PopularProductSelectionTest {
         List<Product> products = List.of(low, high);
         when(productRepository.existsPopularCandidateByBrand("가방")).thenReturn(false);
         when(productRepository.findPopularCandidatesByFulltext("+가방")).thenReturn(products);
-        when(productScoreService.calculateAndUpdateScore(products)).thenReturn(List.of(
+        when(productScoreService.calculateScores(products)).thenReturn(List.of(
                 score(low, calculatedZero()), score(high, new BigDecimal("2.5"))));
 
         List<PopularProductResponse> result = calculationService.findPopularProductsByKeyword("가방", 4);
@@ -139,11 +139,8 @@ class PopularProductSelectionTest {
         return product;
     }
 
-    private static ProductScore score(Product product, BigDecimal weightedScore) {
-        return ProductScore.builder()
-                .product(product)
-                .reviewRating(BigDecimal.ZERO)
-                .weightedScore(weightedScore)
-                .build();
+    private static ProductScoreResult score(Product product, BigDecimal weightedScore) {
+        return new ProductScoreResult(product, 0, BigDecimal.ZERO, 0, 0,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, weightedScore);
     }
 }

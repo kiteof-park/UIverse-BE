@@ -9,7 +9,7 @@ import com.jishop.popular.dto.PopularProductResponse;
 import com.jishop.popular.dto.PopularResponse;
 import com.jishop.product.domain.Product;
 import com.jishop.product.repository.ProductRepository;
-import com.jishop.productscore.domain.ProductScore;
+import com.jishop.productscore.dto.ProductScoreResult;
 import com.jishop.productscore.service.ProductScoreService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -110,13 +110,13 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
             products = productRepository.findPopularCandidatesByFulltext(FulltextKeyword.toBooleanMode(keyword));
         }
 
-        // 상품 리스트를 ProductScoreService로 전달해 상품들의 점수를 계산
-        List<ProductScore> productScores = productScoreService.calculateAndUpdateScore(products);
+        // 상품 리스트를 ProductScoreService로 전달해 상품들의 점수를 계산(DB에 저장하지 않는다)
+        List<ProductScoreResult> productScores = productScoreService.calculateScores(products);
     
         // 모든 상품 리스트의 점수가 0점인지 확인
         // 점수는 계산으로 만든 새 객체라 == 로는 비교할 수 없어 값(signum)으로 확인한다
         boolean allZeroScore =  productScores.stream()
-                .allMatch(score -> score.getWeightedScore().signum() == 0);
+                .allMatch(score -> score.weightedScore().signum() == 0);
         
         // 모든 상품 리스트의 점수가 0점이면 상품 조회수(product_view_count)를 기준으로 정렬
         if(allZeroScore){
@@ -129,7 +129,7 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
         
         else{
             return productScores.stream()
-                    .sorted(Comparator.comparing(ProductScore::getWeightedScore).reversed())
+                    .sorted(Comparator.comparing(ProductScoreResult::weightedScore).reversed())
                     .limit(limit)
                     .map(this::convertToPopularProductResponse)
                     .toList();
@@ -143,8 +143,8 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
      * @return 인기 상품 DTO
      */
     @Override
-    public PopularProductResponse convertToPopularProductResponse(ProductScore productScore){
-        Product product = productScore.getProduct();
+    public PopularProductResponse convertToPopularProductResponse(ProductScoreResult productScore){
+        Product product = productScore.product();
         return new PopularProductResponse(
                 product.getId(),
                 product.getImage().getMainImage(),
@@ -152,9 +152,9 @@ public class PopularCalculationServiceImpl implements PopularCalculationService 
                 product.getProductInfo().getName(),
                 product.getProductInfo().getOriginPrice(),
                 product.getProductInfo().getDiscountPrice(),
-                productScore.getProduct().getProductInfo().getDiscountRate(),
-                productScore.getTotalOrderCount(),
-                productScore.getReviewRating().doubleValue()
+                product.getProductInfo().getDiscountRate(),
+                productScore.totalOrderCount(),
+                productScore.reviewRating().doubleValue()
         );
     }
 

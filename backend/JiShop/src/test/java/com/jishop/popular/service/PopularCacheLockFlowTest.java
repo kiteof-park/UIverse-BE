@@ -6,7 +6,7 @@ import com.jishop.popular.PopularRedisKeys;
 import com.jishop.popular.dto.PopularKeywordResponse;
 import com.jishop.popular.dto.PopularProductResponse;
 import com.jishop.popular.dto.PopularResponse;
-import com.jishop.productscore.domain.ProductScore;
+import com.jishop.productscore.dto.ProductScoreResult;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -215,7 +215,7 @@ class PopularCacheLockFlowTest {
         }
 
         @Override
-        public PopularProductResponse convertToPopularProductResponse(ProductScore productScore) {
+        public PopularProductResponse convertToPopularProductResponse(ProductScoreResult productScore) {
             throw new UnsupportedOperationException();
         }
     }
