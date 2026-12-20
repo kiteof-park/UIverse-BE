@@ -4,6 +4,7 @@ import com.jishop.popular.PopularRedisKeys;
 import com.jishop.popular.service.PopularCalculationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ public class PopularProductScoreScheduler {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private final PopularCalculationService popularCalculationService;
+    private final RedissonClient redissonClient;
 
     /** 매시 56분 10초. 검색 저장은 56분부터 gap 키로 가므로, 10초는 55분대 저장이 도착할 여유 시간이다. */
     static final String CRON = "10 56 * * * *";
@@ -35,12 +37,18 @@ public class PopularProductScoreScheduler {
 
     /**
      * 이전 시간대 gap 키를 현재 시간대 메인 키에 먼저 병합한 뒤 계산한다.
-     * H시 결과는 (H-1)시 56분 ~ H시 55분 검색을 집계한다.
      *
      * @param now   스케줄러 실행 시각
      */
     void calculateAt(LocalDateTime now) {
-        String currentHour = PopularRedisKeys.hour(now);
+        mergeGapAndCalculate(now, PopularRedisKeys.hour(now));
+    }
+
+    /**
+     * 이전 시간대 gap 키를 현재 시간대 메인 키에 먼저 병합한 뒤 계산한다.
+     * H시 결과는 (H-1)시 56분 ~ H시 55분 검색을 집계한다.
+     */
+    private void mergeGapAndCalculate(LocalDateTime now, String currentHour) {
         String mainKey = PopularRedisKeys.main(currentHour);
         String previousHourGapKey = PopularRedisKeys.gap(PopularRedisKeys.hour(now.minusHours(1)));
 
