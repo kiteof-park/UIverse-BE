@@ -14,17 +14,6 @@
     <!-- Spring Boot 기본 로그 설정: 콘솔 + 파일(10MB마다 나누고 7일 보관) -->
     <include resource="org/springframework/boot/logging/logback/base.xml"/>
 
-    <!-- Logstash로 로그 전송 (포트 5000) -->
-<!--    <appender name="STASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">-->
-<!--        <destination>localhost:5000</destination>-->
-<!--        <encoder class="net.logstash.logback.encoder.LogstashEncoder"/>-->
-<!--    </appender>-->
-
-    <!-- 로그 레벨 및 출력 설정 -->
-    <root level="INFO">
-        <appender-ref ref="STASH"/>
-    </root>
-
     <!--
         SQL 로그 레벨
         설정 서브모듈의 application-*.yml에도 적혀 있지만, spring: 아래에 들여쓰기돼 읽히지 않는다(D14).
