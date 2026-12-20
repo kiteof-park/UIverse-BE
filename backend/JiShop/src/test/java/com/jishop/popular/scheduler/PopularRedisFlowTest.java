@@ -15,6 +15,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.redisson.Redisson;
+import org.redisson.api.RedissonClient;
+import org.redisson.config.Config;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -50,6 +53,7 @@ class PopularRedisFlowTest {
 
     private static LettuceConnectionFactory connectionFactory;
     private static RedisTemplate<String, Object> redisTemplate;
+    private static RedissonClient redissonClient;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private PopularCalculationServiceImpl calculationService;
@@ -68,10 +72,17 @@ class PopularRedisFlowTest {
         }
         // 운영과 같은 직렬화 설정을 쓴다
         redisTemplate = new RedisConfig().redisTemplate(connectionFactory);
+
+        Config config = new Config();
+        config.useSingleServer().setAddress("redis://localhost:6379");
+        redissonClient = Redisson.create(config);
     }
 
     @AfterAll
     static void disconnect() {
+        if (redissonClient != null) {
+            redissonClient.shutdown();
+        }
         if (connectionFactory != null) {
             connectionFactory.destroy();
         }
@@ -83,7 +94,7 @@ class PopularRedisFlowTest {
         // 상품 조회는 이 테스트의 관심사가 아니므로 빈 결과를 돌려주는 mock을 쓴다
         calculationService = new PopularCalculationServiceImpl(
                 redisTemplate, mock(ProductRepository.class), mock(ProductScoreService.class), objectMapper);
-        scheduler = new PopularProductScoreScheduler(redisTemplate, calculationService);
+        scheduler = new PopularProductScoreScheduler(redisTemplate, calculationService, redissonClient);
 
         // 11시 56~59분 검색(gap11)과 12시 00~55분 검색(메인12)
         redisTemplate.opsForZSet().add(PREVIOUS_GAP_KEY, "+나이키", 3);
@@ -132,7 +143,7 @@ class PopularRedisFlowTest {
     void recoversAfterCalculationFailure() throws Exception {
         PopularCalculationService failing = mock(PopularCalculationService.class);
         when(failing.calculateAndCacheResult(HOUR)).thenThrow(new IllegalStateException("계산 실패"));
-        PopularProductScoreScheduler failingScheduler = new PopularProductScoreScheduler(redisTemplate, failing);
+        PopularProductScoreScheduler failingScheduler = new PopularProductScoreScheduler(redisTemplate, failing, redissonClient);
 
         assertThatThrownBy(() -> failingScheduler.calculateAt(RUN_AT))
                 .isInstanceOf(IllegalStateException.class);
@@ -170,6 +181,6 @@ class PopularRedisFlowTest {
     }
 
     private static void deleteKeys() {
-        redisTemplate.delete(List.of(MAIN_KEY, PREVIOUS_GAP_KEY, RESULT_KEY));
+        redisTemplate.delete(List.of(MAIN_KEY, PREVIOUS_GAP_KEY, RESULT_KEY, PopularRedisKeys.lock(HOUR)));
     }
 }

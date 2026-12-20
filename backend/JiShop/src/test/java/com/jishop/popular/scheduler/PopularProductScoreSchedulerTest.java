@@ -10,12 +10,15 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 
 import java.time.LocalDateTime;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -27,6 +30,8 @@ class PopularProductScoreSchedulerTest {
     private static final LocalDateTime RUN_AT = LocalDateTime.of(2026, 12, 17, 12, 56);
     private static final String MAIN_12 = "popular_keywords:2026121712";
     private static final String GAP_11 = "popular_keywords_gap:2026121711";
+    private static final String RESULT_12 = "popular_result:2026121712";
+    private static final String LOCK_12 = "popular_lock:2026121712";
 
     @Mock
     private RedisTemplate<String, Object> redisTemplate;
@@ -34,12 +39,20 @@ class PopularProductScoreSchedulerTest {
     private ZSetOperations<String, Object> zSetOperations;
     @Mock
     private PopularCalculationService popularCalculationService;
+    @Mock
+    private RedissonClient redissonClient;
+    @Mock
+    private RLock lock;
     @InjectMocks
     private PopularProductScoreScheduler scheduler;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws InterruptedException {
         lenient().when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+        // 기본은 이 서버가 락을 잡았고 결과가 아직 없는 경우다(서버 한 대일 때의 흐름)
+        lenient().when(redissonClient.getLock(LOCK_12)).thenReturn(lock);
+        lenient().when(lock.tryLock(0, TimeUnit.MILLISECONDS)).thenReturn(true);
+        lenient().when(redisTemplate.hasKey(RESULT_12)).thenReturn(false);
     }
 
     @Test
@@ -91,5 +104,23 @@ class PopularProductScoreSchedulerTest {
         verify(zSetOperations, never()).unionAndStore(anyString(), anyString(), anyString());
         verify(redisTemplate, never()).delete(anyString());
         verify(popularCalculationService).calculateAndCacheResult("2026121712");
+    }
+
+    @Test
+    @DisplayName("락을 잡는 중 인터럽트되면 병합·계산 없이 끝내고 인터럽트 상태를 되돌려 둔다 - I6")
+    void interruptedWhileLockingSkipsWork() throws InterruptedException {
+        when(lock.tryLock(0, TimeUnit.MILLISECONDS)).thenThrow(new InterruptedException());
+
+        try {
+            scheduler.calculateAt(RUN_AT);
+
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            // 다음 테스트에 인터럽트 상태가 남지 않게 지운다
+            Thread.interrupted();
+        }
+        verify(zSetOperations, never()).size(anyString());
+        verify(popularCalculationService, never()).calculateAndCacheResult(anyString());
+        verify(lock, never()).unlock();
     }
 }
