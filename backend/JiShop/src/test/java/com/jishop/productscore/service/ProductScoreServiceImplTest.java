@@ -85,6 +85,31 @@ class ProductScoreServiceImplTest {
     }
 
     @Test
+    @DisplayName("정규화 상한은 설정값을 쓴다: 상한을 바꾸면 같은 주문·리뷰 수의 점수가 바뀐다 - I5")
+    void normalizationUsesConfiguredCaps() {
+        // 기본 상한(50·50·100)이었다면 4.0, 1.4, 3.0이 나오는 값이다(weightedScoreUsesSameFormula)
+        ProductScoreServiceImpl service = new ProductScoreServiceImpl(
+                orderDetailRepository, reviewProductRepository, new ProductScoreProperties(20, 14, 300));
+        Product product = product(1L);
+        when(orderDetailRepository.countRecentOrdersByProductIds(any(), any(LocalDateTime.class)))
+                .thenReturn(List.of(orderCount(1L, 20)));
+        when(orderDetailRepository.countTotalOrdersByProductIds(any()))
+                .thenReturn(List.of(orderCount(1L, 30)));
+        when(reviewProductRepository.findReviewStatsByProductIds(any()))
+                .thenReturn(List.of(reviewStat(1L, "4.5", 7)));
+
+        ProductScoreResult score = service.calculateScores(List.of(product)).get(0);
+
+        // 최근 20/20 → 10.0, 리뷰 7/14 → 5.0, 전체 30/300 → 1.0. 평점(4.5×2 → 9.0)은 상한이 없어 그대로다
+        assertThat(score.recentOrderScore()).isEqualByComparingTo("10.0");
+        assertThat(score.reviewCountScore()).isEqualByComparingTo("5.0");
+        assertThat(score.totalOrderScore()).isEqualByComparingTo("1.0");
+        assertThat(score.reviewRatingScore()).isEqualByComparingTo("9.0");
+        // 10.0×0.40 + 9.0×0.25 + 5.0×0.20 + 1.0×0.15 = 4.0 + 2.25 + 1.0 + 0.15
+        assertThat(score.weightedScore()).isEqualByComparingTo("7.40");
+    }
+
+    @Test
     @DisplayName("주문·리뷰 조회 결과에 없는 상품은 모든 지표를 0으로 계산한다 - I2")
     void missingRowsBecomeZero() {
         Product sold = product(1L);
