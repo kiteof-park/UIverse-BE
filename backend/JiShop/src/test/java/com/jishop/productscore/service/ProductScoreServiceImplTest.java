@@ -3,13 +3,14 @@ package com.jishop.productscore.service;
 import com.jishop.order.repository.OrderDetailRepository;
 import com.jishop.order.repository.OrderDetailRepository.ProductOrderCount;
 import com.jishop.product.domain.Product;
+import com.jishop.productscore.config.ProductScoreProperties;
 import com.jishop.productscore.dto.ProductScoreResult;
 import com.jishop.reviewproduct.repository.ReviewProductRepository;
 import com.jishop.reviewproduct.repository.ReviewProductRepository.ProductReviewStat;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -28,7 +29,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * 상품 점수 계산 단위 테스트
- * D10(리뷰 수 저장 누락), I2(GET 요청의 조회 비용과 쓰기 작업)
+ * D10(리뷰 수 저장 누락), I2(GET 요청의 조회 비용과 쓰기 작업), I5(정규화 상한 고정값)
  */
 @ExtendWith(MockitoExtension.class)
 class ProductScoreServiceImplTest {
@@ -37,8 +38,16 @@ class ProductScoreServiceImplTest {
     private OrderDetailRepository orderDetailRepository;
     @Mock
     private ReviewProductRepository reviewProductRepository;
-    @InjectMocks
+
+    /** 설정 파일에 값이 없을 때의 기본 상한(최근 주문 50, 리뷰 수 50, 전체 주문 100) */
+    private static final ProductScoreProperties DEFAULT_CAPS = new ProductScoreProperties(50, 50, 100);
+
     private ProductScoreServiceImpl productScoreService;
+
+    @BeforeEach
+    void setUp() {
+        productScoreService = new ProductScoreServiceImpl(orderDetailRepository, reviewProductRepository, DEFAULT_CAPS);
+    }
 
     @Test
     @DisplayName("점수 계산 결과에 리뷰 수를 담는다 - D10")

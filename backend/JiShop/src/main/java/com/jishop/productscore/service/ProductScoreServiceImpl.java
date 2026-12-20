@@ -3,6 +3,7 @@ package com.jishop.productscore.service;
 import com.jishop.order.repository.OrderDetailRepository;
 import com.jishop.order.repository.OrderDetailRepository.ProductOrderCount;
 import com.jishop.product.domain.Product;
+import com.jishop.productscore.config.ProductScoreProperties;
 import com.jishop.productscore.dto.ProductScoreResult;
 import com.jishop.reviewproduct.repository.ReviewProductRepository;
 import com.jishop.reviewproduct.repository.ReviewProductRepository.ProductReviewStat;
@@ -25,6 +26,7 @@ public class ProductScoreServiceImpl implements ProductScoreService {
 
     private final OrderDetailRepository orderDetailRepository;
     private final ReviewProductRepository reviewProductRepository;
+    private final ProductScoreProperties scoreProperties;
 
     // 가중치 점수 상수 정의
     private static final BigDecimal ORDER_COUNT = new BigDecimal("0.40");
@@ -91,10 +93,11 @@ public class ProductScoreServiceImpl implements ProductScoreService {
     private ProductScoreResult calculateScore(Product product, int recentOrderCount, BigDecimal reviewRating,
                                               int reviewCount, int totalOrderCount) {
         // 각 값들을 정규화(0.0 ~ 10.0 사이)
-        BigDecimal recentOrderScore = normalizeScore(recentOrderCount, 50);
+        // 주문·리뷰 수의 상한은 설정값이다(ProductScoreProperties, 기본 50·50·100)
+        BigDecimal recentOrderScore = normalizeScore(recentOrderCount, scoreProperties.recentOrderCap());
         BigDecimal reviewRatingScore = reviewRating.multiply(BigDecimal.valueOf(2));
-        BigDecimal reviewCountScore = normalizeScore(reviewCount, 50);
-        BigDecimal totalOrderScore = normalizeScore(totalOrderCount, 100);
+        BigDecimal reviewCountScore = normalizeScore(reviewCount, scoreProperties.reviewCountCap());
+        BigDecimal totalOrderScore = normalizeScore(totalOrderCount, scoreProperties.totalOrderCap());
 
         // 상품의 최종 점수 계산(가중치 적용)
         BigDecimal weightedScore = recentOrderScore.multiply(ORDER_COUNT)
