@@ -30,6 +30,7 @@ class PopularProductScoreSchedulerTest {
     private static final LocalDateTime RUN_AT = LocalDateTime.of(2026, 12, 17, 12, 56);
     private static final String MAIN_12 = "popular_keywords:2026121712";
     private static final String GAP_11 = "popular_keywords_gap:2026121711";
+    private static final String RESULT_12 = "popular_result:2026121712";
     private static final String LOCK_12 = "popular_lock:2026121712";
 
     @Mock
@@ -48,9 +49,10 @@ class PopularProductScoreSchedulerTest {
     @BeforeEach
     void setUp() throws InterruptedException {
         lenient().when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
-        // 기본은 이 서버가 락을 잡은 경우다(서버 한 대일 때의 흐름)
+        // 기본은 이 서버가 락을 잡았고 결과가 아직 없는 경우다(서버 한 대일 때의 흐름)
         lenient().when(redissonClient.getLock(LOCK_12)).thenReturn(lock);
         lenient().when(lock.tryLock(0, TimeUnit.MILLISECONDS)).thenReturn(true);
+        lenient().when(redisTemplate.hasKey(RESULT_12)).thenReturn(false);
     }
 
     @Test

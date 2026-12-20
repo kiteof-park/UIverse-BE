@@ -41,6 +41,7 @@ public class PopularProductScoreScheduler {
      * 서버가 여러 대여도 한 시간대의 병합·계산은 한 번만 한다.
      * 조회 API의 캐시 미스 계산(PopularServiceImpl)과 같은 락 키(popular_lock:{H})를 쓴다.
      * 락을 못 잡으면 다른 서버가 하고 있으므로 기다리지 않고 끝낸다.
+     * 락을 잡았어도 결과가 이미 있으면, 먼저 시작한 서버가 끝낸 것이므로 끝낸다.
      *
      * @param now   스케줄러 실행 시각
      */
@@ -64,6 +65,10 @@ public class PopularProductScoreScheduler {
         }
 
         try {
+            if (Boolean.TRUE.equals(redisTemplate.hasKey(PopularRedisKeys.result(currentHour)))) {
+                log.info("인기 검색어 결과가 이미 있어 건너뜀 : {}", currentHour);
+                return;
+            }
             mergeGapAndCalculate(now, currentHour);
         } finally {
             lock.unlock();
