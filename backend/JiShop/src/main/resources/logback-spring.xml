@@ -25,4 +25,19 @@
         <appender-ref ref="STASH"/>
     </root>
 
+    <!--
+        SQL 로그 레벨
+        설정 서브모듈의 application-*.yml에도 적혀 있지만, spring: 아래에 들여쓰기돼 읽히지 않는다(D14).
+    -->
+    <logger name="org.hibernate.SQL" level="INFO"/>
+    <logger name="org.hibernate.type.descriptor.sql.BasicBinder" level="INFO"/>
+
+    <!--
+        운영: 경고(WARN) 이상만 남긴다
+        application-prod.yml의 root: WARN과 같은 의도다. 출력(콘솔·파일)은 base.xml이 붙인 그대로 두고 레벨만 바꾼다.
+    -->
+    <springProfile name="prod">
+        <root level="WARN"/>
+    </springProfile>
+
 </configuration>
