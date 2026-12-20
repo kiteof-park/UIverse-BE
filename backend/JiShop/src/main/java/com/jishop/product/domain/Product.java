@@ -6,7 +6,6 @@ import com.jishop.product.domain.embed.CategoryInfo;
 import com.jishop.product.domain.embed.ImageUrl;
 import com.jishop.product.domain.embed.ProductInfo;
 import com.jishop.product.domain.embed.Status;
-import com.jishop.productscore.domain.ProductScore;
 import com.jishop.saleproduct.domain.SaleProduct;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -41,11 +40,6 @@ public class Product extends BaseEntity {
     private Category category;
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     private final List<SaleProduct> saleProducts = new ArrayList<>();
-    @OneToOne(mappedBy = "product",
-            cascade = CascadeType.ALL,
-            fetch = FetchType.LAZY,
-            orphanRemoval = true)
-    private ProductScore productScore;
 
     public Product(ProductInfo productInfo, CategoryInfo categoryInfo, Status status, ImageUrl image,
             int wishListCount, int productViewCount
@@ -64,11 +58,6 @@ public class Product extends BaseEntity {
 
     public void decrementWishCount() {
         if (this.wishListCount > 0) { this.wishListCount--; }
-    }
-
-    public void setProductScore(ProductScore productScore) {
-        this.productScore = productScore;
-        if (productScore != null && productScore.getProduct() != this) { productScore.setProduct(this); }
     }
 }
 

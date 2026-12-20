@@ -13,6 +13,11 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+/**
+ * 상품 점수 테이블(product_scores)
+ * 인기 상품 계산은 점수를 저장하지 않는다(I2). 점수 계산 결과는 ProductScoreResult에 담는다.
+ * 테이블과 기존 행은 그대로 두며, 더 이상 갱신되지 않는다.
+ */
 @Entity
 @Getter
 @Table(name = "product_scores")
@@ -98,24 +103,5 @@ public class ProductScore extends BaseEntity {
         this.reviewCountScore = reviewCountScore;
         this.totalOrderScore = totalOrderScore;
         this.weightedScore = weightedScore;
-    }
-
-    public void setProduct(Product product) {
-        this.product = product;
-        if (product != null && product.getProductScore() != this) {
-            product.setProductScore(this);
-        }
-    }
-
-    public void updateScores(ProductScore newScore) {
-        this.recentOrderCount = newScore.getRecentOrderCount();
-        this.reviewRating = newScore.getReviewRating();
-        this.reviewCount = newScore.getReviewCount();
-        this.totalOrderCount = newScore.getTotalOrderCount();
-        this.recentOrderScore = newScore.getRecentOrderScore();
-        this.reviewRatingScore = newScore.getReviewRatingScore();
-        this.reviewCountScore = newScore.getReviewCountScore();
-        this.totalOrderScore = newScore.getTotalOrderScore();
-        this.weightedScore = newScore.getWeightedScore();
     }
 }

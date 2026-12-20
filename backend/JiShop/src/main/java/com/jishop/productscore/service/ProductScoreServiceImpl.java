@@ -1,10 +1,11 @@
 package com.jishop.productscore.service;
 
 import com.jishop.order.repository.OrderDetailRepository;
-import com.jishop.productscore.domain.ProductScore;
-import com.jishop.productscore.repository.ProductScoreRepository;
+import com.jishop.order.repository.OrderDetailRepository.ProductOrderCount;
 import com.jishop.product.domain.Product;
+import com.jishop.productscore.dto.ProductScoreResult;
 import com.jishop.reviewproduct.repository.ReviewProductRepository;
+import com.jishop.reviewproduct.repository.ReviewProductRepository.ProductReviewStat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,16 +13,16 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
-@Transactional
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class ProductScoreServiceImpl implements ProductScoreService {
 
-    private final ProductScoreRepository productScoreRepository;
     private final OrderDetailRepository orderDetailRepository;
     private final ReviewProductRepository reviewProductRepository;
 
@@ -32,49 +33,63 @@ public class ProductScoreServiceImpl implements ProductScoreService {
     private static final BigDecimal TOTAL_ORDER = new BigDecimal("0.15");
 
     /**
-     * 리스트로 전달받은 모든 상품의 점수를 계산하고 저장
-     * 상품 점수(ProductScore) 레포지토리에 이미 상품이 존재한다면, 업데이트
+     * 리스트로 전달받은 모든 상품의 점수를 계산
+     * 주문량·리뷰는 상품마다 묻지 않고 상품id 목록으로 한 번에 조회한다(쿼리 3번).
+     * 점수는 DB에 저장하지 않는다. 저장한 점수를 읽는 곳이 없다.
      * 상품 점수 계산에는 가중치를 적용
-     * 
-     * @param products      점수를 계산할 상풀 리스트
+     *
+     * @param products      점수를 계산할 상품 리스트
+     * @return 상품별 점수 계산 결과 (products와 같은 순서)
      */
-    public List<ProductScore> calculateAndUpdateScore(List<Product> products) {
-        List<ProductScore> productScores = new ArrayList<>();
-
-        for(Product product : products) {
-            Optional<ProductScore> productScore = productScoreRepository.findByProductId(product.getId());
-            ProductScore newScore = calculateScore(product);
-
-            if(productScore.isPresent()){
-                ProductScore existingScore = productScore.get();
-                existingScore.updateScores(newScore);
-                productScores.add(existingScore);
-            }
-            else{
-                productScores.add(newScore);
-                productScoreRepository.save(newScore);
-            }
+    @Override
+    public List<ProductScoreResult> calculateScores(List<Product> products) {
+        if (products.isEmpty()) {
+            return List.of();
         }
+        List<Long> productIds = products.stream().map(Product::getId).toList();
+        LocalDateTime oneMonthAgo = LocalDateTime.now().minusMonths(1);
 
-        return productScores;
+        // 최근 1달간 주문량, 전체 주문량, 리뷰 평점·리뷰 수
+        // 결과에 없는 상품은 주문·리뷰가 없는 상품이라 0으로 계산한다
+        Map<Long, Integer> recentOrderCounts = toOrderCountMap(
+                orderDetailRepository.countRecentOrdersByProductIds(productIds, oneMonthAgo));
+        Map<Long, Integer> totalOrderCounts = toOrderCountMap(
+                orderDetailRepository.countTotalOrdersByProductIds(productIds));
+        Map<Long, ProductReviewStat> reviewStats = reviewProductRepository.findReviewStatsByProductIds(productIds)
+                .stream()
+                .collect(Collectors.toMap(ProductReviewStat::getProductId, Function.identity()));
+
+        return products.stream()
+                .map(product -> {
+                    Long productId = product.getId();
+                    ProductReviewStat reviewStat = reviewStats.get(productId);
+                    return calculateScore(
+                            product,
+                            safeInt(recentOrderCounts.get(productId)),
+                            reviewStat == null ? BigDecimal.ZERO : safeDecimal(reviewStat.getReviewRating()),
+                            reviewStat == null ? 0 : safeInt(reviewStat.getReviewCount()),
+                            safeInt(totalOrderCounts.get(productId)));
+                })
+                .toList();
+    }
+
+    private Map<Long, Integer> toOrderCountMap(List<ProductOrderCount> orderCounts) {
+        return orderCounts.stream()
+                .collect(Collectors.toMap(ProductOrderCount::getProductId, ProductOrderCount::getOrderCount));
     }
 
     /**
      * 상품 점수 계산 메서드
      *
-     * @param product       점수를 계산할 상품
-     * @return ProductScore 엔티티
+     * @param product           점수를 계산할 상품
+     * @param recentOrderCount  최근 1달 주문량
+     * @param reviewRating      리뷰 평점
+     * @param reviewCount       리뷰 수
+     * @param totalOrderCount   전체 주문량
+     * @return 점수 계산 결과
      */
-    public ProductScore calculateScore(Product product) {
-        Long productId = product.getId();
-        LocalDateTime oneMonthAgo = LocalDateTime.now().minusMonths(1);
-        
-        // 최근 1달간 주문량, 리뷰 평점, 리뷰 수, 전체 주문량
-        int recentOrderCount = safeInt(orderDetailRepository.countRecentOrdersByProductId(productId, oneMonthAgo));
-        BigDecimal reviewRating = safeDecimal(reviewProductRepository.getReviewRatingByProductId(productId));
-        int reviewCount = safeInt(reviewProductRepository.countReviewsByProductId(productId));
-        int totalOrderCount = safeInt(orderDetailRepository.countTotalOrdersByProductId(productId));
-
+    private ProductScoreResult calculateScore(Product product, int recentOrderCount, BigDecimal reviewRating,
+                                              int reviewCount, int totalOrderCount) {
         // 각 값들을 정규화(0.0 ~ 10.0 사이)
         BigDecimal recentOrderScore = normalizeScore(recentOrderCount, 50);
         BigDecimal reviewRatingScore = reviewRating.multiply(BigDecimal.valueOf(2));
@@ -87,19 +102,17 @@ public class ProductScoreServiceImpl implements ProductScoreService {
                 .add(reviewCountScore.multiply(REVIEW_COUNT))
                 .add(totalOrderScore.multiply(TOTAL_ORDER));
 
-        // ProductScore 엔티티 생성
-        return ProductScore.builder()
-                .product(product)
-                .recentOrderCount(recentOrderCount)
-                .reviewRating(reviewRating)
-                .reviewCount(reviewCount)
-                .totalOrderCount(totalOrderCount)
-                .recentOrderScore(recentOrderScore)
-                .reviewRatingScore(reviewRatingScore)
-                .reviewCountScore(reviewCountScore)
-                .totalOrderScore(totalOrderScore)
-                .weightedScore(weightedScore)
-                .build();
+        return new ProductScoreResult(
+                product,
+                recentOrderCount,
+                reviewRating,
+                reviewCount,
+                totalOrderCount,
+                recentOrderScore,
+                reviewRatingScore,
+                reviewCountScore,
+                totalOrderScore,
+                weightedScore);
     }
 
     /**
@@ -109,6 +122,7 @@ public class ProductScoreServiceImpl implements ProductScoreService {
      * @param maxValue  최대 값
      * @return 정규화된 점수(0.0 ~ 10.0사이)
      */
+    @Override
     public BigDecimal normalizeScore(int value, int maxValue) {
         return BigDecimal.valueOf(Math.min(value, maxValue) * 10.0 / maxValue)
                 .setScale(1, RoundingMode.HALF_UP);
