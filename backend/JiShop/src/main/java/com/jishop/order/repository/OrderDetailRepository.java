@@ -36,22 +36,6 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Long> 
     Optional<OrderDetail> findOrderDetailForReviewById(@Param("orderDetailId") Long orderDetailId);
 
     /**
-     * 최근 1달 동안 상품(product) 주문량 조회
-     * 판매로 세는 주문(SOLD_ORDER_JPQL)만 센다.
-     *
-     * @param productId     조회할 상품id
-     * @param startDate     조회 시작 날짜(1달전 )
-     * @return 주문량 합계
-     */
-    @Query("SELECT COALESCE(SUM(od.quantity), 0) FROM OrderDetail od " +
-            "JOIN od.saleProduct sp " +
-            "JOIN sp.product p " +
-            "JOIN od.order o " +
-            "WHERE p.id = :productId AND o.createdAt >= :startDate AND " + SOLD_ORDER_JPQL)
-    Integer countRecentOrdersByProductId(@Param("productId") Long productId,
-                                     @Param("startDate") LocalDateTime startDate);
-
-    /**
      * 여러 상품(product)의 최근 주문량을 한 번에 조회 (인기 상품 점수)
      * 판매로 세는 주문(SOLD_ORDER_JPQL)만 센다.
      * 기간 안에 팔린 주문이 없는 상품은 결과에 없다.
@@ -94,7 +78,7 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Long> 
     /**
      * 특정 상품(product)의 주문량 조회
      * 판매로 세는 주문(SOLD_ORDER_JPQL)만 센다.
-     * 인기 상품 점수와 오늘의 특가 판매량 표시가 함께 쓴다.
+     * 오늘의 특가 판매량 표시가 쓴다.
      *
      * @param productId     조회할 상품id
      * @return 주문량 합계

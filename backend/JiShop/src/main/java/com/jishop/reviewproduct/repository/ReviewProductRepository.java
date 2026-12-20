@@ -30,30 +30,6 @@ public interface ReviewProductRepository extends JpaRepository<ReviewProduct, Lo
     Optional<ReviewProduct> findByProductForUpdate(@Param("product") Product product);
 
     /**
-     * 특정 상품의 리뷰 평점 조회
-     * 리뷰가 없는 경우 0 반환
-     *
-     * @param productId     조회할 상품 id
-     * @return 해당 상품의 리뷰 평점
-     */
-    @Query("SELECT CASE WHEN rp.reviewCount > 0 " +
-            "THEN CAST(rp.reviewScore as double) / rp.reviewCount " +
-            "ELSE 0 END " +
-            "FROM ReviewProduct rp " +
-            "WHERE rp.product.id = :productId")
-    BigDecimal getReviewRatingByProductId(@Param("productId") Long productId);
-
-    /**
-     * 특정 상품의 리뷰 수 조회
-     *
-     * @param productId     조회할 상품id
-     * @return 해당 상품의 리뷰수
-     */
-    @Query("SELECT COALESCE(rp.reviewCount, 0) FROM ReviewProduct rp " +
-            "WHERE rp.product.id = :productId")
-    Integer countReviewsByProductId(@Param("productId") Long productId);
-
-    /**
      * 여러 상품의 리뷰 평점과 리뷰 수를 한 번에 조회 (인기 상품 점수)
      * 평점과 리뷰 수는 상품마다 한 행인 review_products의 같은 행에서 읽는다.
      * 리뷰 수가 0이면 평점은 0이다.
